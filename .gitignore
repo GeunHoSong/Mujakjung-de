@@ -1,4 +1,4 @@
-# API 키 보호
+# API 키 및 환경 변수
 .env
 .env.*
 !.env.example
@@ -10,3 +10,18 @@ venv/
 # Python 캐시
 __pycache__/
 *.pyc
+*.pyo
+
+# 보안 파일
+*.pem
+*.key
+*.p12
+*.jks
+
+# IDE 설정
+.idea/
+.vscode/
+
+# 로그 및 임시 파일
+*.log
+*.tmp
