@@ -3,9 +3,10 @@ import os
 import pickle
 import numpy as np
 import requests
-
+from services.geo_service import calculate_distance
 from dotenv import load_dotenv
 from openai import OpenAI
+import pandas as pd
 
 
 # ============================================================
@@ -104,7 +105,35 @@ def classify_tour(tour):
     if tour_name in hidden_places:
         return "hidden"
     return "unclassified"
-def search_tour(query, top_k=3 , tags=None, destination=None):
+# 원본 관광지 좌표 불러 오기
+def load_tour_coordinates():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    csv_path = os.path.join(
+        base_dir,
+        "data",
+        "전국관광지정보표준데이터.csv"
+    )
+    df = pd.read_csv(csv_path, encoding="cp949")
+    coordinates = {}
+    for _, row in df.fillna("").iterrows():
+        key = (
+            row["관광지명"],
+            row["소재지도로명주소"]
+        )
+        coordinates[key] = {
+            "latitude": float(row["위도"]),
+            "longitude": float(row["경도"])
+        }
+    return coordinates
+def search_tour(
+    query,
+    top_k=3,
+    tags=None,
+    destination=None,
+    latitude=None,
+    longitude=None,
+    max_distance_km=None
+):
     """
     사용자의 검색어와 의미적으로 비슷한 관광지를 찾는다.
 
@@ -146,15 +175,28 @@ def search_tour(query, top_k=3 , tags=None, destination=None):
         tag_text = " ".join(tags)
         tag_vector = get_embedding(tag_text)
 
-   
-   
+
+
 
     results = []
+    # 거리 제한 사용 여부 확인
+    use_distance_filter = {
+        latitude is not None
+        and longitude is not None
+        and max_distance_km is not None
+        and max_distance_km > 0
+    }
+    #거리 제한이 있는 경우 관광지 좌표 불러오기
+    tour_coordinates = (
+        load_tour_coordinates()
+        if use_distance_filter
+        else {}
+    )
     # 전체 관광지 데이터 개수 확인
     print("전체 관광지 수 :" , len(embedding_data))
-    
-           
-    #인천 관광지 개수 확인 
+
+
+    #인천 관광지 개수 확인
     incheon_count = sum (
         1
         for item in embedding_data
@@ -162,7 +204,7 @@ def search_tour(query, top_k=3 , tags=None, destination=None):
     )
     print("인천 관광지 개수", incheon_count)
     incheon_count_address = sum(
-        1 
+        1
         for item in embedding_data
         if "인천" in str (
             item["data"].get("소재지도로명주소") or ""
@@ -171,31 +213,47 @@ def search_tour(query, top_k=3 , tags=None, destination=None):
     print("인천 주소 기준 관광지 수", incheon_count_address)
     # 저장된 모든 관광지를 하나씩 비교한다.
     for item in embedding_data:
-        
-        # 관광지 원본 데이터 가져오기 
+
+        # 관광지 원본 데이터 가져오기
         tour = item["data"]
 
         # 관광지 주소 가져 오기
         tour_address = tour.get("소재지도로명주소") or ""
-
-        # 사용자가 선택한 목적지 확인 
+        # 사용자 위치 기준으로 필터링
+        if use_distance_filter:
+            key = (
+                tour.get("관광지명") or "",
+                tour_address
+            )
+            coordinates = tour_coordinates.get(key)
+            if coordinates is None:
+                continue
+            distance = calculate_distance(
+                latitude,
+                longitude,
+                coordinates["latitude"],
+                coordinates["longitude"]
+            )
+            if distance > max_distance_km:
+                continue
+        # 사용자가 선택한 목적지 확인
         if destination:
             destination_name = destination.strip()
-            # 목적지와 관광지 주소가 일치 하지 않으면 제외 
+            # 목적지와 관광지 주소가 일치 하지 않으면 제외
             if destination_name not in tour_address:
                 continue
         # 해당 관광지의 임베딩 벡터
         tour_vector = item["embedding"]
-        # 사용자 요청에서 바다 여행 추향 확인 
+        # 사용자 요청에서 바다 여행 추향 확인
         sea_keywords=["바다", "해변", "해수욕장", "해안" ]
-        # 관광지 이름 가져오기 
+        # 관광지 이름 가져오기
         tour_name = tour.get("관광지명") or ""
         tour_description = tour.get("관광지소개") or ""
         travel_keywords = {
             "sea":["바다", "해변", "해수욕장", "해안"],
             "mountain": ["등산", "산행", "트레킹", "산 정상"],
             "forest": ["숲", "자연휴양림", "수목원"],
-            "history": ["역사","유적", "궁궐", "박물관"], 
+            "history": ["역사","유적", "궁궐", "박물관"],
             "city": ["도시", "쇼핑", "변화가"]
         }
         preference_score= 0.0
@@ -214,14 +272,14 @@ def search_tour(query, top_k=3 , tags=None, destination=None):
                 elif any(keyword in  tour_description for keyword in keywords):
                     preference_score = 0.3
                 break
-        
+
         travel_score = cosine_similarity(
             query_vector,
             tour_vector
         )
-        # 감정 태그 가 있는지 확인 
+        # 감정 태그 가 있는지 확인
         if tag_vector is not None:
-            # 감정태그 와 관광지 유사도 계산 
+            # 감정태그 와 관광지 유사도 계산
             embedding_score =cosine_similarity(
                 tag_vector,
                 tour_vector
@@ -232,14 +290,14 @@ def search_tour(query, top_k=3 , tags=None, destination=None):
                 + embedding_score *0.2
                 + preference_score *0.2
             )
-            
+
         else :
-            #감정 태그 없으면 여행 조건만 반영 
+            #감정 태그 없으면 여행 조건만 반영
             similarity = (
                 travel_score *0.8
                 + preference_score *0.2
             )
-            
+
         # 원본 관광지 정보와 유사도 점수를 함께 저장한다.
         results.append({
            "tour": item["data"],
@@ -255,21 +313,21 @@ def search_tour(query, top_k=3 , tags=None, destination=None):
         reverse=True
     )
     unclassified_resul = [
-        result 
+        result
         for result in results
         if result["tour_type"] == "unclassified"
     ]
     print("\n [미분류 관광지 상위5곳]")
     for result  in unclassified_resul[:5]:
         print(result["tour"]["관광지명"])
-    # 개발 테스트용: 상위 관광지 3곳 확인 
+    # 개발 테스트용: 상위 관광지 3곳 확인
     print("\n [상위 관광지 추천 결과]")
     for result in results[:top_k]:
         tour_name = result["tour"].get("관광지명", "정보명 없음")
         travel = result["travel_score"]
         emotion = result["emotion_score"]
         final = result["similarity"]
-        
+
 
         print(f"\n관광지명:{tour_name}" )
         tour_type= result["tour_type"]
@@ -278,7 +336,7 @@ def search_tour(query, top_k=3 , tags=None, destination=None):
         if emotion is not None:
             print(f"감정 점수: {emotion:.4f}")
         print(f"최종 점수{final:.4f}")
-        print(f"관광지 소개: {result["tour"].get('관광지소개', '')}")
+        print(f"관광지 소개: {result['tour'].get('관광지소개', '')}")
 
     # 상위 top_k개만 반환한다.
     return results[:top_k]

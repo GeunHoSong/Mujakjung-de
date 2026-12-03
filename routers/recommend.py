@@ -120,19 +120,16 @@ async def recommend_travel_course(request: RecommendRequest):
 
         # ----------------------------------------------------
         # 5-1. 사용자 입력 정보 가져오기
-        # ---------------------------------------------------- 
+        # ----------------------------------------------------
         print("===== 수정한 recommend.py 실행 확인 =====")
 
         # 사용자가 선택한 감정 및 분위기 태그
         selected_tags = request.tags or []
         destination= request.destination
+        # 목적지가 없다면 AI가 분석한 목적지 사용
         if not destination:
-            if"부산" in request.query:
-                destination = "부산"
-            elif "당진" in request.query:
-                destination="당진"
-        print("최종 목적지:", destination)
-
+            destination = emotion_result.get("destination")
+        print("최종 목적", destination)
         # 감정 문장과 태그를 검색어로 변환
         search_keyword = make_search_keyword(
             request.query,
@@ -155,7 +152,7 @@ async def recommend_travel_course(request: RecommendRequest):
 
         combined_tags = selected_tags + emotion_names
         destination_query =(
-            f"{request.destination} {request.query}"
+            f"{destination} {request.query}"
             if destination
             else request.query
         )
@@ -164,7 +161,10 @@ async def recommend_travel_course(request: RecommendRequest):
             query=destination_query,
             top_k=20,
             tags=combined_tags,
-            destination= destination
+            destination= destination,
+            latitude=request.latitude,
+            longitude=request.longitude,
+            max_distance_km=request.max_distance_km
         )
 
         # 최종적으로 AI에 전달할 장소 목록
@@ -191,7 +191,7 @@ async def recommend_travel_course(request: RecommendRequest):
             if not tour_name:
                 continue
             # 사용자가 목적지를 지정했다면 해당 지역 관광지만 선택
-            if request.destination:
+            if destination:
                 address = tour_address or ""
 
                 if destination not in address:
@@ -231,14 +231,14 @@ async def recommend_travel_course(request: RecommendRequest):
                 # 사용자 위치에서 관광까지 거리 거리 계산(km)
                 distance_from_user = calculate_distance(
                     request.latitude,
-                    request.longitude, 
+                    request.longitude,
                     float(matched_tour["y"]),
                     float(matched_tour["x"])
                 )
 
                 #사용자가 설정한 최대 이동 거리 확인
                 max_distance = request.max_distance_km
-                # 최대 이동걸이 초괴하면 추천 후보에서 제외 
+                # 최대 이동걸이 초괴하면 추천 후보에서 제외
                 if max_distance is not None and max_distance> 0:
                     if distance_from_user > max_distance:
                         print(
@@ -411,6 +411,24 @@ async def recommend_travel_course(request: RecommendRequest):
 
             place_name = place.get("name")
             place_address = place.get("address")
+            # 모든 후보 장소의 최대 거리 검증
+            # 모든 후보 장소의 최대 거리 검증
+            if request.max_distance_km is not None and request.max_distance_km > 0:
+
+                try:
+                    distance = calculate_distance(
+                        request.latitude,
+                        request.longitude,
+                        float(place["y"]),
+                        float(place["x"])
+                    )
+
+                except (TypeError, ValueError, KeyError):
+                    continue
+
+                if distance > request.max_distance_km:
+                    print(f"최대 거리 초과 장소 제외: {place_name}")
+                    continue
 
             # 이름이 없는 장소는 제외
             if not place_name:
@@ -445,7 +463,7 @@ async def recommend_travel_course(request: RecommendRequest):
             start_lng=tour_longitude
         )
 
-        #AI에 전달할 장소 목록 확인 
+        #AI에 전달할 장소 목록 확인
         print("=== AI 전달 장소 목록 ===")
         for place in optimized:
             print(
@@ -512,7 +530,7 @@ async def recommend_travel_course(request: RecommendRequest):
                     course["latitude"] = float(matched_place["y"])
                     course["longitude"] = float(matched_place["x"])
 
-                    if matched_place.get("category") == "관광지":   
+                    if matched_place.get("category") == "관광지":
                         course["image_url"] = get_tour_image(course_name)
                     else:
                         course["image_url"] = None
