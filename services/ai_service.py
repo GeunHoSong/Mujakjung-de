@@ -74,6 +74,11 @@ async def generate_travel_recommendation(
     - 같은 장소를 특별한 이유 없이 여러 날짜에 반복하지 마세요.
     - 실제 검색된 장소가 부족하면 날짜별 코스 수가 적어도 괜찮습니다.
     - 여행 기간을 임의로 하루로 줄이지 마세요.
+    - 사용자가 설정한 총 예산을 고려하여 여행 일정을 구성하세요 
+    - 정확한 비용 정보가 없다면 예상 비용임을 명시 하세요
+    - 사용자가 선택한 이동수단에 적합한 방문 순서를 구성을 하세요 
+    - 실제 이동 시간과 교통비를 확인 하지 못했다면 확정된 정보처럼 작성 하지 마세요 
+    - 사용자가 선택한 여행 테마와 분위기 태그를 우선 반영하세요.
 
     [여행 조건]
     - 현재 위치 위도: {request.latitude}
@@ -86,8 +91,9 @@ async def generate_travel_recommendation(
     - 분석된 감정 코드: {",".join(request.emotions) if request.emotions else "분석 결과 없음"}
     - 감정 분석 이유: {request.emotion_reason or "분석 결과 없음"}
     - 분위기 태그: {", ".join(request.tags) if request.tags else "미지정"}
-    - 예산: {getattr(request, "budget", None) or "미지정"}
-    - 최대 이동 거리(km): {getattr(request, "max_distance_km", None) or "미지정"}
+    - 여행 총예산(원): {request.budget if request.budget is not None else "미지정"}
+    - 최대 이동 거리(km): {request.max_distance_km if request.max_distance_km is not None else "제한 없음"}
+    - 이동수단: {request.transport or "미지정"}
 
     [실제 검색된 장소 목록]
     {places_text}

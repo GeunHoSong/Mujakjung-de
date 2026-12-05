@@ -180,12 +180,12 @@ def search_tour(
 
     results = []
     # 거리 제한 사용 여부 확인
-    use_distance_filter = {
-        latitude is not None
-        and longitude is not None
-        and max_distance_km is not None
-        and max_distance_km > 0
-    }
+    use_distance_filter = (
+    latitude is not None
+    and longitude is not None
+    and max_distance_km is not None
+    and max_distance_km > 0
+    )
     #거리 제한이 있는 경우 관광지 좌표 불러오기
     tour_coordinates = (
         load_tour_coordinates()

@@ -125,22 +125,36 @@ async def recommend_travel_course(request: RecommendRequest):
 
         # 사용자가 선택한 감정 및 분위기 태그
         selected_tags = request.tags or []
-        destination= request.destination
+        # 사용자 지정 목적지 우선 적용
+        destination= (request.destination or  "").strip()
         # 목적지가 없다면 AI가 분석한 목적지 사용
         if not destination:
-            destination = emotion_result.get("destination")
-        print("최종 목적", destination)
-        # 감정 문장과 태그를 검색어로 변환
+            destination = (emotion_result.get("destination")or "").strip()
+        # 확정된 목적지를 요청 객체에도 저장
+        request.destination = destination or None
+
+        print("최종 확정 목적지", repr(request.destination))
+
+        ## 감정 문장과 태그를 검색어로 변환
         search_keyword = make_search_keyword(
             request.query,
             selected_tags
         )
+
 
         # 개발 중 확인용 로그
         print("사용자 요청:", request.query)
         print("선택한 태그:", selected_tags)
         print("전달된 목적지:", repr(request.destination))
         print("최종 검색어:", search_keyword)
+        #여행 옵션 전달 확인 
+        print("==== 여행 옵션 확인 ====")
+        print("여행 기간:", request.duration)
+        print("여행 예산:" , request.budget)
+        print("여행 테마:",  request.theme)
+        print("최대 이동 거리" , request.max_distance_km)
+        print("이동 수단", request.transport)
+        print("=======================")
 
 
         # ----------------------------------------------------
@@ -204,12 +218,13 @@ async def recommend_travel_course(request: RecommendRequest):
             # 이 단계는 좌표 확인을 위한 이름 검색이므로
             # nearby_only=False를 사용
             kakao_tours = search_nearby_restaurants(
-                query=tour_name,
+                 query=f"{destination} {tour_name}" if destination else tour_name,
                 size=5,
                 nearby_only=False
             )
 
             # 이름이 비슷하고 좌표가 존재하는 검색 결과 찾기
+           # 관광지 이름, 목적지 주소, 좌표 검증
             matched_tour = next(
                 (
                     place for place in kakao_tours
@@ -218,6 +233,14 @@ async def recommend_travel_course(request: RecommendRequest):
                         and (
                             tour_name in place["place_name"]
                             or place["place_name"] in tour_name
+                        )
+                        and (
+                            not destination
+                            or destination in (
+                                place.get("road_address_name")
+                                or place.get("address_name")
+                                or ""
+                            )
                         )
                         and place.get("x") is not None
                         and place.get("y") is not None
@@ -411,9 +434,18 @@ async def recommend_travel_course(request: RecommendRequest):
 
             place_name = place.get("name")
             place_address = place.get("address")
-            # 모든 후보 장소의 최대 거리 검증
+            # 사용자 지정 목적지와 다른 지역의 장소 제외
+            if destination and destination not in (place_address or ""):
+                print(f"목적지 불일치 장소 제외 :${place_name}")
+                continue
             # 모든 후보 장소의 최대 거리 검증
             if request.max_distance_km is not None and request.max_distance_km > 0:
+                print("=== 거리 필터 확인 ===")
+                print("사용자 위도:", request.latitude)
+                print("사용자 경도:", request.longitude)
+                print("최대 거리:", request.max_distance_km)
+                print("후보 장소:", place_name) 
+                print("후보 좌표:", place.get("y"), place.get("x"))
 
                 try:
                     distance = calculate_distance(

@@ -22,6 +22,7 @@ class RecommendRequest(BaseModel):
     # 추가 여행 조건
     budget: Optional[int] = None
     max_distance_km: Optional[float] = None
+    transport: Optional[str] = None
 
     # 감정 분석 결과
     emotions: List[str] = Field(default_factory=list)

@@ -145,12 +145,20 @@ def analyze_emotion(text: str):
                     "사용자가 언급하지 않은 목적지를 임의로 생성하지 마세요.\n"
                     "목적지가 불명확하면 null을 반환하세요.\n"
                     "당신의 역할은 목적지 추출이며 여행지 추천이 아닙니다.\n"
-
+                    "'지역명에서 쉬고 싶어'처럼 특정 지역에서 활동하려는 표현은 해당 지역을 목적지로 판단을 하세요.\n"
+                    "'지역명에서'라는 표현만으로 출발지라고 판단하지 마세요.\n"
+                    "출발하거나 다른 지역으로 이동한다는 의미가 명확할 때만 출발지로 판단하세요.\n"
+                    "감정 분석 결과가 비어 있어도 여행 목적지는 독립적으로 추출하세요.\n"
                     # ==================================
                     # 6-4. 목적지 분석 예시
                     # ==================================
 
                     "예시: 서울로 여행 갈래 -> 서울\n"
+                    "예시: 서울에서 조용히 쉬고 싶어 -> 서울\n"
+                    "예시: 부산에서 바다를 보고 싶어 -> 부산\n"
+                    "예시: 제주에서 힐링하고 싶어 -> 제주\n"
+                    "예시: 강릉에서 산책하고 싶어 -> 강릉시\n"
+                    "예시: 서울에서 출발해서 부산에서 쉬고 싶어 -> 부산\n"
                     "예시: 부산으로 떠나고 싶어 -> 부산\n"
                     "예시: 제주도로 여행 가고 싶어 -> 제주\n"
                     "예시: 인천에서 부산으로 갈래 -> 부산\n"
@@ -214,16 +222,16 @@ def analyze_emotion(text: str):
     # 문자열이나 None이 아닌 잘못된 데이터 처리
     elif destination is not None:
         destination = None
-        if destination:
-            region_name = destination
+    if destination:
+        region_name = destination
 
-            # 행정 구역 점미사 제거
-            if region_name.endswoth(("시", "군", "구")):
-                region_name = region_name[:-1]
+        # 행정 구역 점미사 제거
+        if region_name.endswith(("시", "군", "구")):
+            region_name = region_name[:-1]
 
-            #사용자 입력에  지역명이 없으면 목적지 최소화
-            if region_name not in text:
-                destination = None
+        #사용자 입력에  지역명이 없으면 목적지 최소화
+        if region_name not in text:
+            destination = None
 
     # ======================================
     # 6-7. 최종 분석 결과 반환
