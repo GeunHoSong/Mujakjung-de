@@ -42,7 +42,7 @@ def search_nearby_restaurants(query="맛집", size=5, sort="accuracy"):
     - sort: 정렬 방식 ('accuracy' = 추천순/정확도순, 'distance' = 거리순)
     """
     # .env 파일에서 카카오 REST API 키 로드 (변수명 호환성 고려)
-    kakao_api_key = os.getenv("KAKAO_REST_API_KEY") or os.getenv("KAKAO_API_KEY")
+    kakao_api_key = os.getenv("KAKAO_REST_API_KEY") 
     if not kakao_api_key:
         print("오류: .env에 KAKAO_REST_API_KEY가 없습니다.")
         return []

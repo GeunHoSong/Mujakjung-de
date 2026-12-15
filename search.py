@@ -360,6 +360,7 @@ def search_nearby_restaurants(
     """
 
     kakao_api_key = os.getenv("KAKAO_API_KEY")
+    print("현재 카카오 키 끝자리:", kakao_api_key[-5:] if kakao_api_key else "없음")
 
     if not kakao_api_key:
         print("오류: .env 파일에 KAKAO_API_KEY가 없습니다.")
