@@ -1,5 +1,4 @@
-﻿
-# ============================================================
+﻿# ============================================================
 # 1. 필요한 라이브러리 및 함수 가져오기
 # ============================================================
 
@@ -22,6 +21,7 @@ from services.public_data_service import search_public_recommendations
 
 from services.emotion_service import analyze_emotion
 from services.tour_image_service import get_tour_image
+from services.location_service import matches_destination
 
 # ============================================================
 # 2. API 라우터 설정
@@ -122,20 +122,23 @@ async def recommend_travel_course(request: RecommendRequest):
         # 5-1. 사용자 입력 정보 가져오기
         # ----------------------------------------------------
         print("===== 수정한 recommend.py 실행 확인 =====")
+        print("출발지", request.departure)
+        print("출발지 위도", request.latitude)
+        print("출발지 경도", request.longitude)
 
         # 사용자가 선택한 감정 및 분위기 태그
         selected_tags = request.tags or []
         # 사용자 지정 목적지 우선 적용
-        destination= (request.destination or  "").strip()
+        destination = (request.destination or "").strip()
         # 목적지가 없다면 AI가 분석한 목적지 사용
         if not destination:
-            destination = (emotion_result.get("destination")or "").strip()
+            destination = (emotion_result.get("destination") or "").strip()
         # 확정된 목적지를 요청 객체에도 저장
         request.destination = destination or None
 
         print("최종 확정 목적지", repr(request.destination))
 
-        ## 감정 문장과 태그를 검색어로 변환
+        # 감정 문장과 태그를 검색어로 변환
         search_keyword = make_search_keyword(
             request.query,
             selected_tags
@@ -147,7 +150,7 @@ async def recommend_travel_course(request: RecommendRequest):
         print("선택한 태그:", selected_tags)
         print("전달된 목적지:", repr(request.destination))
         print("최종 검색어:", search_keyword)
-        #여행 옵션 전달 확인 
+        # 여행 옵션 전달 확인
         print("==== 여행 옵션 확인 ====")
         print("여행 기간:", request.duration)
         print("여행 예산:" , request.budget)
@@ -165,7 +168,7 @@ async def recommend_travel_course(request: RecommendRequest):
         # 기존 search_tour의 유사도 계산 방식 활용
 
         combined_tags = selected_tags + emotion_names
-        destination_query =(
+        destination_query = (
             f"{destination} {request.query}"
             if destination
             else request.query
@@ -175,7 +178,7 @@ async def recommend_travel_course(request: RecommendRequest):
             query=destination_query,
             top_k=20,
             tags=combined_tags,
-            destination= destination,
+            destination=destination,
             latitude=request.latitude,
             longitude=request.longitude,
             max_distance_km=request.max_distance_km
@@ -208,23 +211,22 @@ async def recommend_travel_course(request: RecommendRequest):
             if destination:
                 address = tour_address or ""
 
-                if destination not in address:
+                if not matches_destination(destination, address):
                     print(f"목적지 불일치 관광지 제외: {tour_name}")
                     continue
-
 
 
             # 카카오 API에서 관광지 이름 검색
             # 이 단계는 좌표 확인을 위한 이름 검색이므로
             # nearby_only=False를 사용
             kakao_tours = search_nearby_restaurants(
-                 query=f"{destination} {tour_name}" if destination else tour_name,
+                query=f"{destination} {tour_name}" if destination else tour_name,
                 size=5,
                 nearby_only=False
             )
 
             # 이름이 비슷하고 좌표가 존재하는 검색 결과 찾기
-           # 관광지 이름, 목적지 주소, 좌표 검증
+            # 관광지 이름, 목적지 주소, 좌표 검증
             matched_tour = next(
                 (
                     place for place in kakao_tours
@@ -234,13 +236,11 @@ async def recommend_travel_course(request: RecommendRequest):
                             tour_name in place["place_name"]
                             or place["place_name"] in tour_name
                         )
-                        and (
-                            not destination
-                            or destination in (
-                                place.get("road_address_name")
-                                or place.get("address_name")
-                                or ""
-                            )
+                        and matches_destination(
+                            destination,
+                            place.get("road_address_name")
+                            or place.get("address_name")
+                            or ""
                         )
                         and place.get("x") is not None
                         and place.get("y") is not None
@@ -251,7 +251,7 @@ async def recommend_travel_course(request: RecommendRequest):
 
             # 관광지 좌표 연결 성공
             if matched_tour:
-                # 사용자 위치에서 관광까지 거리 거리 계산(km)
+                # 사용자 위치에서 관광지까지 거리 계산(km)
                 distance_from_user = calculate_distance(
                     request.latitude,
                     request.longitude,
@@ -259,10 +259,10 @@ async def recommend_travel_course(request: RecommendRequest):
                     float(matched_tour["x"])
                 )
 
-                #사용자가 설정한 최대 이동 거리 확인
+                # 사용자가 설정한 최대 이동 거리 확인
                 max_distance = request.max_distance_km
-                # 최대 이동걸이 초괴하면 추천 후보에서 제외
-                if max_distance is not None and max_distance> 0:
+                # 최대 이동 거리를 초과하면 추천 후보에서 제외
+                if max_distance is not None and max_distance > 0:
                     if distance_from_user > max_distance:
                         print(
                             f"거리 초과 관광지 제외: {tour_name}"
@@ -330,35 +330,43 @@ async def recommend_travel_course(request: RecommendRequest):
 
         # 나머지 관광지가 기준 관광지에서
         # 직선거리 5km 이내인 경우에만 추가
-        for tour_place in matched_tours[1:]:
+        travel_days = max(1, request.duration or 1)
+        # 여행 기간에 따른 최대 관광지 후보 수 
+        max_tour_candidates = min(travel_days * 5 , 20)
 
+        # 나머지 관광지 후보 추가 
+        for tour_place  in matched_tours[1:]:
+            #최대 관광지 후보 수 확인 
+            if len(candidate_places) >= max_tour_candidates:
+                break
+            # 기준 관광지와의 거리 계산 
             distance = calculate_distance(
                 tour_latitude,
                 tour_longitude,
                 float(tour_place["y"]),
                 float(tour_place["x"])
             )
-
-            if distance <= 5:
+            # 목적지가 지정되면 해당 지역 관광지 추가 
+            if destination or distance <= 5:
                 candidate_places.append(tour_place)
-
                 print(
-                    f"주변 관광지 추가: {tour_place['name']}, "
+                    f"관광지 후보 추가 : {tour_place['name']}"
                     f"거리: {distance:.2f}km"
                 )
-
-
+            print("확보된 관광지 후보 수:", len(candidate_places))
         # ----------------------------------------------------
         # 5-6. 기준 관광지 주변 5km 맛집 검색
         # ----------------------------------------------------
-
+        # 여행 기간에 따른 최대 맛집 후보수 
+        max_restaurant_candidates = min(travel_days * 3, 15)
         # 현재 위치가 아닌 관광지 좌표를 사용
         nearby_restaurants = search_nearby_restaurants(
             query="맛집",
-            size=10,
+            size=max_restaurant_candidates,
             latitude=tour_latitude,
             longitude=tour_longitude,
-            nearby_only=True
+            nearby_only=True,
+            category_group_code="FD6"
         )
 
         print(
@@ -374,6 +382,25 @@ async def recommend_travel_course(request: RecommendRequest):
             )
 
             candidate_places.append(restaurant_place)
+        # 5-6-1. 기준 관광지 주변 카페 검색
+        max_cafe_candidates = min(travel_days * 2, 10)
+
+        # 기준 관광지 주변 카페 추천 
+        nearby_cafes = search_nearby_restaurants(
+            query="카페",
+            size=max_cafe_candidates,
+            latitude=tour_latitude,
+            longitude=tour_longitude,
+            nearby_only=True,
+            category_group_code="CE7"
+        )
+        print(f"주변 카페 검색 결과:{len(nearby_cafes)}개")
+        # 검색된 카페를 공통 장소 형식으로 반환 
+        for cafe in nearby_cafes:
+            cafe_place = convert_kakao_place(cafe)
+
+            #최종 추천 후보에 카페 추천 
+            candidate_places.append(cafe_place)
 
 
         # ----------------------------------------------------
@@ -435,8 +462,8 @@ async def recommend_travel_course(request: RecommendRequest):
             place_name = place.get("name")
             place_address = place.get("address")
             # 사용자 지정 목적지와 다른 지역의 장소 제외
-            if destination and destination not in (place_address or ""):
-                print(f"목적지 불일치 장소 제외 :${place_name}")
+            if not matches_destination(destination, place_address):
+                print(f"목적지 불일치 장소 제외: {place_name}")
                 continue
             # 모든 후보 장소의 최대 거리 검증
             if request.max_distance_km is not None and request.max_distance_km > 0:
@@ -444,7 +471,7 @@ async def recommend_travel_course(request: RecommendRequest):
                 print("사용자 위도:", request.latitude)
                 print("사용자 경도:", request.longitude)
                 print("최대 거리:", request.max_distance_km)
-                print("후보 장소:", place_name) 
+                print("후보 장소:", place_name)
                 print("후보 좌표:", place.get("y"), place.get("x"))
 
                 try:
@@ -494,8 +521,11 @@ async def recommend_travel_course(request: RecommendRequest):
             start_lat=tour_latitude,
             start_lng=tour_longitude
         )
-
-        #AI에 전달할 장소 목록 확인
+        print("== 출발지 기준 경로 정렬==")
+        print("출빌지:", request.departure or "햔재 위치")
+        print("출발지 위치:", request.latitude)
+        print("출발지 경도:", request.longitude)
+        # AI에 전달할 장소 목록 확인
         print("=== AI 전달 장소 목록 ===")
         for place in optimized:
             print(
@@ -580,7 +610,6 @@ async def recommend_travel_course(request: RecommendRequest):
         return RecommendResponse.model_validate(result_data)
 
 
-    # 의도적으로 발생시킨 HTTP 오류는 그대로 전달
     # 의도적으로 발생시킨 HTTP 오류는 그대로 전달
     except HTTPException:
         raise

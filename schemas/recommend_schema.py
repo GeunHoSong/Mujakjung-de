@@ -13,8 +13,11 @@ class RecommendRequest(BaseModel):
     tags: List[str] = Field(default_factory=list)
     query: str
 
-    # 기존 필드
+    # 출발지 및 목적지
+    departure: Optional[str] = None
     destination: Optional[str] = None
+
+    # 기존 여행 조건
     duration: Optional[int] = None
     theme: Optional[str] = None
     companion: Optional[str] = None

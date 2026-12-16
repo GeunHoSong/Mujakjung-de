@@ -53,3 +53,22 @@ print("신규 임베딩 차원:", len(hidden_data[0]["embedding"]))
 # print("마지막 신규 ID:", hidden_data[-1]["id"])
 print("신규 데이터 최상위키 :", list(hidden_data[0].keys()))
 print("첫 번째 데이터 자료형:", type(hidden_data[0]).__name__)
+
+
+# 복구된 신규 관광지 임베딩 확인 
+with open("hidden_embeddings_fixed.pkl", "rb") as f:
+    fixed_data = pickle.load(f)
+
+print("복구된 관광지 수", len(fixed_data))
+print("복구된 데이터 키", list(fixed_data[0].keys()))
+print("첫 번째 ID", fixed_data[0]["id"])
+print("마지막 ID", fixed_data[-1]["id"])
+
+# 강화도 관광지 확인 
+print("\n ===== 강화도 관광지 확인 =====")
+for item in fixed_data:
+    tour = item["data"]
+    address= tour.get("소재지도로명주소") or ""
+
+    if "강화" in  address:
+        print(tour["관광지명"], address)

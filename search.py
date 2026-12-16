@@ -7,7 +7,7 @@ from services.geo_service import calculate_distance
 from dotenv import load_dotenv
 from openai import OpenAI
 import pandas as pd
-
+from services.location_service import matches_destination
 
 # ============================================================
 # 0. 환경 설정 및 초기화
@@ -23,7 +23,7 @@ client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 # 이 파일은 관광지 정보를 벡터로 변환해 미리 저장한 파일이다.
 EMBEDDINGS_INPUT_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
-    "tour_embeddings_openai.pkl"
+    "tour_embeddings_merged.pkl"
 )
 
 # Gemini 클라이언트 초기화
@@ -237,11 +237,8 @@ def search_tour(
             if distance > max_distance_km:
                 continue
         # 사용자가 선택한 목적지 확인
-        if destination:
-            destination_name = destination.strip()
-            # 목적지와 관광지 주소가 일치 하지 않으면 제외
-            if destination_name not in tour_address:
-                continue
+        if not matches_destination(destination, tour_address):
+            continue
         # 해당 관광지의 임베딩 벡터
         tour_vector = item["embedding"]
         # 사용자 요청에서 바다 여행 추향 확인
@@ -352,7 +349,8 @@ def search_nearby_restaurants(
     size=5,
     latitude=None,
     longitude=None,
-    nearby_only=True
+    nearby_only=True,
+    category_group_code =None
 ):
     """
     카카오 로컬 키워드 검색 API로 장소를 검색한다.
@@ -360,7 +358,7 @@ def search_nearby_restaurants(
     """
 
     kakao_api_key = os.getenv("KAKAO_API_KEY")
-    print("현재 카카오 키 끝자리:", kakao_api_key[-5:] if kakao_api_key else "없음")
+    
 
     if not kakao_api_key:
         print("오류: .env 파일에 KAKAO_API_KEY가 없습니다.")
@@ -376,6 +374,9 @@ def search_nearby_restaurants(
         "query": query,
         "size": min(max(size, 1), 15)
     }
+    # 카카오 장소 카데코리 검색 조건 
+    if category_group_code:
+        params["category_group_code"] = category_group_code
 
     # 현재 위치가 전달된 경우에만 주변 검색 조건 추가
     if nearby_only and latitude is not None and longitude is not None:
@@ -418,7 +419,7 @@ if __name__ == "__main__":
     # --------------------------------------------------------
 
     # 사용자가 여행지에 관해 입력했다고 가정한 검색어
-    query = "부산에서 바다를 보며 힐링하고 싶어"
+    query = "강화도에서 조용한 바다를 보며 힐링하고 싶어"
 
     print(f"관광지 검색어: {query}")
     print("=" * 50)
@@ -429,7 +430,7 @@ if __name__ == "__main__":
             query=query,
             top_k=10,
             tags=["힐링", "휴식"],
-            destination="부산"
+            destination="강화도"
         )
 
         print("[관광지 RAG 검색 결과]")
