@@ -16,6 +16,9 @@ class RecommendRequest(BaseModel):
     # 출발지 및 목적지
     departure: Optional[str] = None
     destination: Optional[str] = None
+    destination_address: Optional[str] = None
+    destination_latitude: Optional[float] = None
+    destination_longitude: Optional[float] = None
 
     # 기존 여행 조건
     duration: Optional[int] = None

@@ -21,8 +21,7 @@ from services.public_data_service import search_public_recommendations
 
 from services.emotion_service import analyze_emotion
 from services.tour_image_service import get_tour_image
-from services.location_service import matches_destination
-
+from services.location_service import (matches_destination, extract_region) 
 # ============================================================
 # 2. API 라우터 설정
 # ============================================================
@@ -135,6 +134,9 @@ async def recommend_travel_course(request: RecommendRequest):
             destination = (emotion_result.get("destination") or "").strip()
         # 확정된 목적지를 요청 객체에도 저장
         request.destination = destination or None
+        # 목적지 주소 기반 검색 지역 자동 추출 
+        search_region= extract_region(request.destination_address) or destination
+        print("자동 추출 검색 지역", search_region)
 
         print("최종 확정 목적지", repr(request.destination))
 
@@ -178,7 +180,7 @@ async def recommend_travel_course(request: RecommendRequest):
             query=destination_query,
             top_k=20,
             tags=combined_tags,
-            destination=destination,
+            destination=search_region,
             latitude=request.latitude,
             longitude=request.longitude,
             max_distance_km=request.max_distance_km
@@ -211,7 +213,7 @@ async def recommend_travel_course(request: RecommendRequest):
             if destination:
                 address = tour_address or ""
 
-                if not matches_destination(destination, address):
+                if not matches_destination(extract_region, address):
                     print(f"목적지 불일치 관광지 제외: {tour_name}")
                     continue
 
@@ -237,7 +239,7 @@ async def recommend_travel_course(request: RecommendRequest):
                             or place["place_name"] in tour_name
                         )
                         and matches_destination(
-                            destination,
+                            extract_region,
                             place.get("road_address_name")
                             or place.get("address_name")
                             or ""
@@ -462,7 +464,7 @@ async def recommend_travel_course(request: RecommendRequest):
             place_name = place.get("name")
             place_address = place.get("address")
             # 사용자 지정 목적지와 다른 지역의 장소 제외
-            if not matches_destination(destination, place_address):
+            if not matches_destination(extract_region, place_address):
                 print(f"목적지 불일치 장소 제외: {place_name}")
                 continue
             # 모든 후보 장소의 최대 거리 검증
@@ -534,8 +536,6 @@ async def recommend_travel_course(request: RecommendRequest):
                 f"출처: {place.get('source')}"
             )
         print("=======")
-
-
         # ----------------------------------------------------
         # 5-10. OpenAI 여행 일정 생성
         # ----------------------------------------------------

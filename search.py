@@ -196,21 +196,23 @@ def search_tour(
     print("전체 관광지 수 :" , len(embedding_data))
 
 
-    #인천 관광지 개수 확인
-    incheon_count = sum (
+    # 사용자 목적지 기준 관광지 개수 확인 
+    region_count = sum(
         1
         for item in embedding_data
-        if "인천" in str(item["data"])
-    )
-    print("인천 관광지 개수", incheon_count)
-    incheon_count_address = sum(
-        1
-        for item in embedding_data
-        if "인천" in str (
+        if matches_destination(
+            destination,
             item["data"].get("소재지도로명주소") or ""
         )
     )
-    print("인천 주소 기준 관광지 수", incheon_count_address)
+    print("검색 대상 지역", destination)
+    print("해당 지역 관광지수", region_count)
+
+    # 전주 관련 원본 관광지 데이터 추가 
+    for item in embedding_data:
+        tour = item["data"]
+        if "전주" in str(tour):
+            print("전주 관광지 원본 데이터", tour)
     # 저장된 모든 관광지를 하나씩 비교한다.
     for item in embedding_data:
 

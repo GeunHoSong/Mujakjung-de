@@ -1,3 +1,5 @@
+import re
+
 # 1. 지역별 별칭 관리 
 LOCATION_ALIASES = {
     "강화도": "강화군",
@@ -6,6 +8,18 @@ LOCATION_ALIASES = {
     "울릉도": "울릉군",
     "거제도": "거제시"
 }
+# 목적지 주소에서 행정 구역 자료 추촐 
+def extract_region(address: str) -> str :
+    if not address:
+        return ""
+    #주소를 공백을 기준으로 으로 분리 
+    parts = address.strip().split()
+
+    # 시 군 구 단위 행정 구역 추출 
+    for part in parts[1:]:
+        if re.fullmatch(fr"[가-힣]+[시군구]", part):
+            return part
+    return ""
 
 #2. 목적지 지역별 
 def normalize_destination(destination: str) -> str:
