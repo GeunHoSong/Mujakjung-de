@@ -65,3 +65,4 @@ with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
 
 print("전체 수집 완료", len(all_tours), "건")
 print("저장 완료", OUTPUT_PATH)
+
