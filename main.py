@@ -20,6 +20,7 @@ from search import classify_tour, EMBEDDINGS_INPUT_PATH
 from services.tour_image_service import get_tour_image
 import requests
 from routers.route import router as route_router
+from routers import theme
 
 # ==========================================
 # 1. OpenAI API 키 설정
@@ -59,6 +60,8 @@ app.include_router(recommend.router)
 app.include_router(chat.router)
 # 자동차 실제 이동 경로 라우터 (신규)
 app.include_router(route_router)
+# 테마 여행 키워드 조회 라우터 (신규)
+app.include_router(theme.router)
 
 # CORS 설정 (프론트엔드 연동을 위한 모든 오리진 허용)
 app.add_middleware(
