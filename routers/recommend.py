@@ -22,6 +22,7 @@ from services.public_data_service import search_public_recommendations
 from services.emotion_service import analyze_emotion
 from services.tour_image_service import get_tour_image
 from services.location_service import (matches_destination, extract_region) 
+import traceback
 # ============================================================
 # 2. API 라우터 설정
 # ============================================================
@@ -213,7 +214,7 @@ async def recommend_travel_course(request: RecommendRequest):
             if destination:
                 address = tour_address or ""
 
-                if not matches_destination(extract_region, address):
+                if not matches_destination(search_region, address):
                     print(f"목적지 불일치 관광지 제외: {tour_name}")
                     continue
 
@@ -239,7 +240,7 @@ async def recommend_travel_course(request: RecommendRequest):
                             or place["place_name"] in tour_name
                         )
                         and matches_destination(
-                            extract_region,
+                            search_region,
                             place.get("road_address_name")
                             or place.get("address_name")
                             or ""
@@ -464,7 +465,7 @@ async def recommend_travel_course(request: RecommendRequest):
             place_name = place.get("name")
             place_address = place.get("address")
             # 사용자 지정 목적지와 다른 지역의 장소 제외
-            if not matches_destination(extract_region, place_address):
+            if not matches_destination(search_region, place_address):
                 print(f"목적지 불일치 장소 제외: {place_name}")
                 continue
             # 모든 후보 장소의 최대 거리 검증
@@ -620,5 +621,15 @@ async def recommend_travel_course(request: RecommendRequest):
 
         raise HTTPException(
             status_code=500,
+            detail=f"AI 코스 추천 중 오류가 발생했습니다: {str(e)}"
+        )
+    # 그 예외 처리 
+    except Exception as e :
+        print("AI 코스 추천 중 오류 발생 : {e}")
+
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code= 500, 
             detail=f"AI 코스 추천 중 오류가 발생했습니다: {str(e)}"
         )
