@@ -23,6 +23,13 @@ from services.emotion_service import analyze_emotion
 from services.tour_image_service import get_tour_image
 from services.location_service import (matches_destination, extract_region) 
 import traceback
+import json
+from pathlib import Path
+from services.theme_service import (
+    get_theme_keyword_names,
+    search_wellness_tours,
+    normalize_theme_code
+)
 # ============================================================
 # 2. API 라우터 설정
 # ============================================================
@@ -97,26 +104,50 @@ def convert_kakao_place(place: dict) -> dict:
 async def recommend_travel_course(request: RecommendRequest):
 
     try:
-        # 사용자 문장 감정 분석
-        emotion_result = analyze_emotion(request.query)
+        # 직접 선택한 세부 감정 코드는 순서를 유지하면서 중복 제거
+        manual_codes = list(dict.fromkeys(request.emotions or []))
+        emotion_result = {}
 
-        # 감정 코드 추출
-        request.emotions = [
-            emotion["code"]
-            for emotion in emotion_result.get("emotions", [])
-        ]
+        # 직접 선택한 감정과 목적지가 모두 있으면 분석 호출 생략
+        if not manual_codes or not (request.destination or "").strip():
+            emotion_result = analyze_emotion(request.query)
 
-        # 감정 판단 이유 저장
-        request.emotion_reason = emotion_result.get("reason")
+        if manual_codes:
+            label_path = (
+                Path(__file__).resolve().parent.parent
+                / "data"
+                / "emotion_labels.json"
+            )
+            with label_path.open(encoding="utf-8-sig") as f:
+                labels = json.load(f)
 
-        # 감정 이름 추출
-        emotion_names = [
-            emotion["name"]
-            for emotion in emotion_result.get("emotions", [])
-        ]
+            emotion_map = {
+                item["code"]: item["name"]
+                for group in labels.values()
+                for item in group["emotions"]
+            }
 
-        print("감정 분석 결과 확인:", emotion_result)
-        print("분석된 감정 이름:", emotion_names)
+            if any(code not in emotion_map for code in manual_codes):
+                raise HTTPException(
+                    status_code=422,
+                    detail="유효하지 않은 감정 코드입니다."
+                )
+
+            emotion_names = [emotion_map[code] for code in manual_codes]
+            request.emotions = manual_codes
+            request.emotion_reason = "직접 선택한 감정: " + ", ".join(emotion_names)
+            print("직접 선택한 감정 적용 완료")
+            print("선택한 감정 코드:", request.emotions)
+            print("선택한 감정 이름:", emotion_names)
+            print("감정 선택 이유:", request.emotion_reason)
+
+        else:
+            # 선택한 감정이 없을 때만 자동 분석 결과를 사용
+            inferred = emotion_result.get("emotions") or []
+            request.emotions = [item["code"] for item in inferred]
+            emotion_names = [item["name"] for item in inferred]
+            request.emotion_reason = emotion_result.get("reason")
+            print("AI 자동 감정 분석 완료")
 
         # ----------------------------------------------------
         # 5-1. 사용자 입력 정보 가져오기
@@ -128,6 +159,18 @@ async def recommend_travel_course(request: RecommendRequest):
 
         # 사용자가 선택한 감정 및 분위기 태그
         selected_tags = request.tags or []
+        # 테마 이름을 코드로 변환 
+        request.theme = normalize_theme_code(request.theme)
+        # 테마 여행 세부 키워드 변환
+        theme_keyword_names = get_theme_keyword_names(
+            request.theme,
+            request.theme_keywords
+        ) 
+        # 테마 여행 확인용 로그 
+        print("==== 테마 여행 확인 ====")
+        print("선택한 테마", request.theme)
+        print("선택한 키워드 코드", request.theme_keywords)
+        print("변환한 키워드", theme_keyword_names)
         # 사용자 지정 목적지 우선 적용
         destination = (request.destination or "").strip()
         # 목적지가 없다면 AI가 분석한 목적지 사용
@@ -170,7 +213,10 @@ async def recommend_travel_course(request: RecommendRequest):
         # 관광지 임베딩을 이용하여 관련 관광지 3개 검색
         # 기존 search_tour의 유사도 계산 방식 활용
 
-        combined_tags = selected_tags + emotion_names
+        combined_tags = list(dict.fromkeys(
+            selected_tags +emotion_names +theme_keyword_names
+        ))
+        print("최종 검색 태그", combined_tags)
         destination_query = (
             f"{destination} {request.query}"
             if destination
@@ -192,6 +238,64 @@ async def recommend_travel_course(request: RecommendRequest):
 
         # 좌표 확인에 성공한 관광지 목록
         matched_tours = []
+                # 웰니스 테마 여행 전용 관광지 검색
+        if request.theme == "WELLNESS" and search_region:
+
+            wellness_results = search_wellness_tours(
+                request.theme_keywords
+            )
+
+            print("===== 웰니스 관광지 검색 =====")
+            print("검색 결과:", len(wellness_results))
+
+            for tour in wellness_results:
+
+                name = tour.get("title")
+                address = tour.get("baseAddr") or ""
+
+                # 목적지와 다른 지역 제외
+                if not matches_destination(search_region, address):
+                    continue
+
+                # 좌표 확인
+                try:
+                    latitude = float(tour.get("mapY"))
+                    longitude = float(tour.get("mapX"))
+                except (TypeError, ValueError):
+                    continue
+
+                if not name:
+                    continue
+
+                # 최대 이동 거리 확인
+                if request.max_distance_km and request.max_distance_km > 0:
+                    distance = calculate_distance(
+                        request.latitude,
+                        request.longitude,
+                        latitude,
+                        longitude
+                    )
+
+                    if distance > request.max_distance_km:
+                        continue
+
+                # 웰니스 관광지 후보 추가
+                matched_tours.append({
+                    "name": name,
+                    "address": address,
+                    "category": "관광지",
+                    "x": longitude,
+                    "y": latitude,
+                    "source": "한국관광공사 웰니스",
+                    "image_url": (
+                        tour.get("orgImage")
+                        or tour.get("thumbImage")
+                    )
+                })
+
+                print("웰니스 관광지 추가:", name)
+
+            print("지역 필터링 후:", len(matched_tours))
 
 
         # ----------------------------------------------------
@@ -615,21 +719,9 @@ async def recommend_travel_course(request: RecommendRequest):
     except HTTPException:
         raise
 
-    # 그 외 예외 처리
     except Exception as e:
-        print(f"AI 코스 추천 중 오류 발생 상세: {e}")
-
+        traceback.print_exc()
         raise HTTPException(
             status_code=500,
-            detail=f"AI 코스 추천 중 오류가 발생했습니다: {str(e)}"
-        )
-    # 그 예외 처리 
-    except Exception as e :
-        print("AI 코스 추천 중 오류 발생 : {e}")
-
-        traceback.print_exc()
-
-        raise HTTPException(
-            status_code= 500, 
-            detail=f"AI 코스 추천 중 오류가 발생했습니다: {str(e)}"
-        )
+            detail="AI 코스 추천 중 오류가 발생했습니다."
+        ) from e

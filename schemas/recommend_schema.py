@@ -23,6 +23,7 @@ class RecommendRequest(BaseModel):
     # 기존 여행 조건
     duration: Optional[int] = None
     theme: Optional[str] = None
+    theme_keywords: List[str] = Field(default_factory=list)
     companion: Optional[str] = None
 
     # 추가 여행 조건
