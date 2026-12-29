@@ -104,6 +104,16 @@ def convert_kakao_place(place: dict) -> dict:
 async def recommend_travel_course(request: RecommendRequest):
 
     try:
+        # 당일치기 이동 수단별 최대 거리 자동 설정 
+        if(request.duration or 1) == 1:
+            distance_limits={
+                "car":100,
+                "transit": 50,
+                "walk": 5
+            }
+            request.max_distance_km = distance_limits.get(
+                request.transport, 100
+            )
         # 직접 선택한 세부 감정 코드는 순서를 유지하면서 중복 제거
         manual_codes = list(dict.fromkeys(request.emotions or []))
         emotion_result = {}

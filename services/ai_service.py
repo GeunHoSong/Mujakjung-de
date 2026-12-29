@@ -78,6 +78,29 @@ async def generate_travel_recommendation(
     7. 감정 분석 결과가 없거나 불확실하면 일반적인 여행 조건을 중심으로 추천하세요.
     8. 사용자가 표현한 감정을 바탕으로 편안함, 휴식, 활력 등 여행 분위기를 고려하세요.
 
+    [동행자별 맞춤 추천 규칙]
+    - 혼자: 혼자 즐기기 좋은 관광지, 산책, 휴식 중심으로 구성하세요.
+    - 친구: 함께 즐길 수 있는 체험과 액티비티를 고려하세요.
+    - 연인: 데이트 코스, 경관, 야경, 감성적인 장소를 고려하세요.
+    - 가족: 다양한 연령대가 함께 즐길 수 있는 장소를 고려하세요.
+    - 부모님: 장거리 도보를 줄이고 휴식 시간을 충분히 확보하세요.
+    - 아이와 함께: 체험형 관광지와 휴식이 가능한 장소를 고려하세요.
+    - 단체: 함께 활동하기 좋은 장소를 우선 고려하세요.
+    - 동행자가 미지정이면 일반적인 여행 일정으로 구성하세요.
+    - 동행자별 기준보다 사용자가 직접 요청한 조건을 우선하세요.
+    - 확인되지 않은 편의시설과 이용 가능 여부를 단정하지 마세요.
+    
+    [이동수단별 여행 추천 규칙]
+    - car: 자동차 이동을 기준으로 효율적인 방문 순서를 구성하세요.
+    - transit: 대중교통 이동과 환승 부담을 고려하세요.
+    - walk: 도보 이동이 가능한 가까운 장소를 중심으로 구성하세요.
+    - 최대 이동 거리는 출발지 기준 직선거리 반경입니다.
+    - 당일치기는 출발지로 돌아오는 이동 시간까지 고려하세요.
+    - 불필요하게 동일한 지역을 반복 이동하지 마세요.
+    - 이동 시간이 지나치게 긴 경우 방문 장소 수를 줄이세요.
+    - 실제 경로 데이터가 없으면 이동 시간과 요금을 단정하지 마세요.
+    - 확인되지 않은 주차장과 대중교통 정보를 생성하지 마세요.
+
     [일정 생성 규칙]
     - 여행 기간은 총 {duration}일입니다.
     - itinerary에는 1일부터 {duration}일까지의 일정을 모두 포함하세요.
@@ -93,23 +116,22 @@ async def generate_travel_recommendation(
     - 사용자가 선택한 여행 테마와 분위기 태그를 우선 반영하세요.
 
     [여행 조건]
-    - 현재 위치 위도: {request.latitude}
-    - 현재 위치 경도: {request.longitude}
-    - 목적지: {request.destination or "미지정"}
-    - 여행 기간: {duration}일
-    - 여행 테마: {request.theme or "미지정"}
-    - 동행인: {request.companion or "미지정"}
-    - 감정 및 요청: {request.query}
-    - 분석된 감정 코드: {",".join(request.emotions) if request.emotions else "분석 결과 없음"}
-    - 감정 분석 이유: {request.emotion_reason or "분석 결과 없음"}
-    - 분위기 태그: {", ".join(request.tags) if request.tags else "미지정"}
-    - 여행 총예산(원): {request.budget if request.budget is not None else "미지정"}
-    - 최대 이동 거리(km): {request.max_distance_km if request.max_distance_km is not None else "제한 없음"}
-    - 이동수단: {request.transport or "미지정"}
     - 출발지: {request.departure or "현재 위치"}
     - 출발지 위도: {request.latitude}
     - 출발지 경도: {request.longitude}
     - 목적지: {request.destination or "미지정"}
+    - 목적지 주소: {request.destination_address or "미지정"}
+    - 여행 기간: {duration}일
+    - 여행 테마: {request.theme or "미지정"}
+    - 테마 세부 키워드: {", ".join(request.theme_keywords) if request.theme_keywords else "미지정"}
+    - 동행자: {request.companion or "미지정"}
+    - 이동수단: {request.transport or "미지정"}
+    - 감정 및 요청: {request.query}
+    - 분석된 감정 코드: {", ".join(request.emotions) if request.emotions else "분석 결과 없음"}
+    - 감정 분석 이유: {request.emotion_reason or "분석 결과 없음"}
+    - 분위기 태그: {", ".join(request.tags) if request.tags else "미지정"}
+    - 여행 총예산(원): {request.budget if request.budget is not None else "미지정"}
+    - 최대 이동 거리(km): {request.max_distance_km if request.max_distance_km is not None else "제한 없음"}
 
     [실제 검색된 장소 목록]
     {places_text}

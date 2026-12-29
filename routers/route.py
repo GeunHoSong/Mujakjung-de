@@ -2,16 +2,15 @@ from fastapi import APIRouter
 
 from schemas.route_schema import (
     CarRouteRequest,
-    CarRouteResponse,
-    WalkRouteRequest,
-    WalkRouteResponse
+    CarRouteResponse
 )
 
-from services.route_service import ( 
-    get_car_route, 
-    get_walk_route
-)
+from services.route_service import get_car_route
 
+
+# ============================================================
+# 1. 경로 라우터 설정
+# ============================================================
 
 router = APIRouter(
     prefix="/api/route",
@@ -19,7 +18,10 @@ router = APIRouter(
 )
 
 
-# 자동차 실제 이동 경로 조회 API
+# ============================================================
+# 2. 자동차 실제 이동 경로 조회 API
+# ============================================================
+
 @router.post("/car", response_model=CarRouteResponse)
 async def car_route(request: CarRouteRequest):
 
@@ -30,15 +32,4 @@ async def car_route(request: CarRouteRequest):
         end_y=request.end_y
     )
 
-    return result
-
-# 도보 실제 이동경로 조회  API 
-@router.post("/walk", response_model=WalkRouteResponse)
-async def walk_route(request: WalkRouteRequest):
-    result = await get_walk_route(
-        start_x=request.start_x,
-        start_y= request.start_y,
-        end_x= request.end_x,
-        end_y= request.end_y
-    )
     return result
