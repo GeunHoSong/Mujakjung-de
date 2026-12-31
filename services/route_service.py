@@ -216,6 +216,17 @@ async def get_car_route(
         # ----------------------------------------------------
         # 4-2. 목적지 주변 도로 탐색 실패 시 주차장 검색
         # ----------------------------------------------------
+        # 104번 오류 발생 시 도보 경로로 재조회
+        if result_code in(104, "104"):
+            print("자동차 경로104: 도보 경로 자동 전환")
+            raise HTTPException(
+                status_code=307,
+                detail="초근거리 도로 경로 조회",
+                headers= {
+                    "Location" : "walk",
+                    "Cache-Control": "no-store"
+                }
+            )
 
         if result_code == 103:
 

@@ -6,6 +6,7 @@ from schemas.route_schema import (
 )
 
 from services.route_service import get_car_route
+from routers.mobility import router as mobility_router
 
 
 # ============================================================
@@ -16,7 +17,12 @@ router = APIRouter(
     prefix="/api/route",
     tags=["Route"]
 )
-
+router = APIRouter (
+    prefix="/api/route",
+    tags=["Route"]
+)
+# 도보 및 대중교통 라우터 연결 (추가)
+router.include_router(mobility_router)
 
 # ============================================================
 # 2. 자동차 실제 이동 경로 조회 API
