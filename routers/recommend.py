@@ -772,7 +772,7 @@ async def recommend_travel_course(request: RecommendRequest):
             for day in result_data["itinerary"]
         )
 
-        # ----------------------------------------------------
+        # --------------------------------------------original_count--------
         # 5-11. AI 일정의 장소 검증 및 좌표 연결
         # ----------------------------------------------------
 
@@ -814,10 +814,10 @@ async def recommend_travel_course(request: RecommendRequest):
                     course["latitude"] = float(matched_place["y"])
                     course["longitude"] = float(matched_place["x"])
 
-                    if matched_place.get("category") == "관광지":
-                        course["image_url"] = get_tour_image(course_name)
-                    else:
-                        course["image_url"] = None
+                    course["image_url"] = (
+                        matched_place.get("image_url")
+                        or get_tour_image(course_name)
+                    )
 
                     valid_courses.append(course)
 
